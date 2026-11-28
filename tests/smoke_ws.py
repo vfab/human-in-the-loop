@@ -9,10 +9,15 @@ concurrent/group_chat workflows send real emails when SMTP is configured.
 
 import asyncio
 import json
+import os
 import sys
 import urllib.request
 
 import websockets
+
+if os.getenv("LIVE_SMOKE") != "1":
+    print("Live smoke test disabled. Set LIVE_SMOKE=1 to execute.")
+    raise SystemExit(2)
 
 BASE = "127.0.0.1:8000"
 ALL = ["sequential", "concurrent", "group_chat", "approval", "game"]

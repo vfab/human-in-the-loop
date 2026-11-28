@@ -101,6 +101,27 @@ Live Azure workflow tests are opt-in. Set
 `RUN_LIVE_WORKFLOW_TESTS=1` before running pytest only when valid Azure OpenAI
 configuration is available and a live provider call is intended.
 
+To run the live workflow smoke suites through the repository script:
+
+```powershell
+.\scripts\Invoke-LiveWorkflowSmoke.ps1
+```
+
+The script does not send email by default. To perform one SMTP connectivity
+test, pass `-SendSmtpTest`; the script requires the exact `SEND` confirmation
+before calling SMTP.
+
+Server acceptance of an SMTP message confirms that the mail server accepted
+the request. It does not confirm delivery to the recipient mailbox. For
+delivery verification, confirm the test subject in the recipient mailbox and
+check spam or quarantine folders without storing message bodies or secrets in
+test artifacts.
+
+The `/health` endpoint reports privacy-safe operational aggregates: run starts,
+completed/error/cancelled/disconnected counts, human intervention count,
+active runs, and average terminal duration. It does not return prompts,
+workflow output, recipients, or credentials.
+
 The test suite requires `pytest` and `pytest-asyncio`, which are not included in
 the runtime dependencies in `requirements.txt`. Install them in the virtual
 environment if needed.

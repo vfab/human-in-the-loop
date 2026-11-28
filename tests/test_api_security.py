@@ -46,6 +46,41 @@ def test_debug_config_is_available_outside_production(
     assert "azure_openai_endpoint" in result
 
 
+def test_health_exposes_privacy_safe_operational_metrics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        main,
+        "_operational_metrics",
+        {
+            "runs_started": 3,
+            "completed": 2,
+            "error": 1,
+            "cancelled": 0,
+            "disconnected": 0,
+            "human_interventions": 4,
+            "duration_ms_total": 6000,
+            "duration_ms_samples": 2,
+        },
+    )
+    monkeypatch.setattr(main, "_active_runs", {"run": {"status": "running"}})
+
+    health = asyncio.run(main.health_check())
+
+    assert health["operations"] == {
+        "runs_started": 3,
+        "completed": 2,
+        "error": 1,
+        "cancelled": 0,
+        "disconnected": 0,
+        "human_interventions": 4,
+        "active_runs": 1,
+        "average_duration_ms": 3000,
+    }
+    assert "topic" not in repr(health)
+    assert "smtp_password" not in repr(health)
+
+
 class RecordingWebSocket:
     def __init__(self) -> None:
         self.messages: list[dict] = []

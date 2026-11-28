@@ -126,6 +126,16 @@ class InputRequest(APIRequest):
 _config: WorkflowConfig | None = None
 _workflow_runners: dict[str, Any] = {}  # Placeholder for workflow runner functions
 _active_runs: dict[str, dict[str, Any]] = {}  # Track running workflows
+_operational_metrics: dict[str, int] = {
+    "runs_started": 0,
+    "completed": 0,
+    "error": 0,
+    "cancelled": 0,
+    "disconnected": 0,
+    "human_interventions": 0,
+    "duration_ms_total": 0,
+    "duration_ms_samples": 0,
+}
 _TOPIC_REQUIRED = {"concurrent", "group_chat", "sequential", "handoff", "magentic"}  # Workflows that need a user topic
 _EMAIL_NOTIFICATION_WORKFLOWS = frozenset({"sequential", "concurrent", "group_chat", "approval"})
 _STALE_RUN_MAX_AGE_DAYS = int(os.getenv("STALE_RUN_MAX_AGE_DAYS", "7"))  # Cleanup runs older than N days
@@ -133,6 +143,33 @@ _SAFE_WORKFLOW_ERRORS = {
     "Missing AZURE_OPENAI_ENDPOINT",
     "Missing AZURE_OPENAI_CHAT_DEPLOYMENT_NAME or AZURE_OPENAI_CHAT_MODEL",
 }
+
+
+def _record_human_intervention(run_info: dict[str, Any]) -> None:
+    """Increment human-intervention metrics without recording response content."""
+    run_info["human_interventions"] = int(run_info.get("human_interventions", 0)) + 1
+    _operational_metrics["human_interventions"] += 1
+
+
+def _record_terminal_metric(
+    run_info: dict[str, Any],
+    outcome: Literal["completed", "error", "cancelled", "disconnected"],
+) -> None:
+    """Record a terminal workflow outcome once and retain only aggregate timing."""
+    if run_info.get("metrics_recorded"):
+        return
+    run_info["metrics_recorded"] = True
+    _operational_metrics[outcome] += 1
+
+    started_at = run_info.get("started_at")
+    if isinstance(started_at, str):
+        try:
+            elapsed = datetime.utcnow() - datetime.fromisoformat(started_at)
+            elapsed_ms = max(0, int(elapsed.total_seconds() * 1000))
+            _operational_metrics["duration_ms_total"] += elapsed_ms
+            _operational_metrics["duration_ms_samples"] += 1
+        except (TypeError, ValueError):
+            pass
 
 
 def _cleanup_stale_runs() -> None:
@@ -352,9 +389,11 @@ async def start_workflow(
         "email_notifications": body.email_notifications,
         "started_at": datetime.utcnow().isoformat(),
         "status": "running",
+        "human_interventions": 0,
         "pending_requests": {},  # Requests currently awaiting a human response
         "waiters": {},  # request_id -> Future resolved by the approve/input endpoints
     }
+    _operational_metrics["runs_started"] += 1
     
     logger.info("Started workflow %s with run_id %s", workflow_id, run_id)
     return {"run_id": run_id, "status": "started"}
@@ -520,6 +559,7 @@ async def _request_response(
     Returns None on timeout; raises WebSocketDisconnect if the client leaves while waiting.
     """
     run_info = _active_runs[run_id]
+    _record_human_intervention(run_info)
     waiter: asyncio.Future = asyncio.get_running_loop().create_future()
     run_info["waiters"][request_id] = waiter
     run_info["pending_requests"][request_id] = {
@@ -845,6 +885,7 @@ async def websocket_workflow_stream(websocket: WebSocket, workflow_id: str, run_
                         "severity": "info",
                     })
                     run_info["status"] = "completed"
+                    _record_terminal_metric(run_info, "completed")
                     break
                 
                 # Send errors
@@ -865,6 +906,7 @@ async def websocket_workflow_stream(websocket: WebSocket, workflow_id: str, run_
                         "content": error_message,
                         "severity": "error",
                     })
+                    _record_terminal_metric(run_info, "error")
                 
                 # Allow other events to pass through (status, etc.)
                 else:
@@ -881,6 +923,7 @@ async def websocket_workflow_stream(websocket: WebSocket, workflow_id: str, run_
                 "severity": "warning",
             })
             run_info["status"] = "cancelled"
+            _record_terminal_metric(run_info, "cancelled")
         
         except Exception as e:
             logger.error(
@@ -894,6 +937,7 @@ async def websocket_workflow_stream(websocket: WebSocket, workflow_id: str, run_
                 "severity": "error",
             })
             run_info["status"] = "error"
+            _record_terminal_metric(run_info, "error")
         
         finally:
             run_info.pop("workflow_output", None)
@@ -902,6 +946,7 @@ async def websocket_workflow_stream(websocket: WebSocket, workflow_id: str, run_
         
     except WebSocketDisconnect:
         logger.info("WebSocket disconnected for workflow %s run %s", workflow_id, run_id)
+        _record_terminal_metric(run_info, "disconnected")
     except Exception as e:
         logger.error(
             "WebSocket handler failed for workflow %s (exception_type=%s)",
@@ -928,10 +973,26 @@ async def websocket_workflow_stream(websocket: WebSocket, workflow_id: str, run_
 @app.get("/health")
 async def health_check() -> dict[str, Any]:
     """Health check endpoint."""
+    samples = _operational_metrics["duration_ms_samples"]
+    average_duration_ms = (
+        _operational_metrics["duration_ms_total"] // samples
+        if samples
+        else 0
+    )
     return {
         "status": "healthy",
         "timestamp": datetime.utcnow().isoformat(),
         "config_valid": _config is not None and bool(_config.azure_openai_endpoint),
+        "operations": {
+            "runs_started": _operational_metrics["runs_started"],
+            "completed": _operational_metrics["completed"],
+            "error": _operational_metrics["error"],
+            "cancelled": _operational_metrics["cancelled"],
+            "disconnected": _operational_metrics["disconnected"],
+            "human_interventions": _operational_metrics["human_interventions"],
+            "active_runs": len(_active_runs),
+            "average_duration_ms": average_duration_ms,
+        },
     }
 
 
