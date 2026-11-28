@@ -13,6 +13,10 @@ disabled unless -SendSmtpTest is explicitly supplied.
 Repository root directory.
 .PARAMETER SendSmtpTest
 Send one explicitly confirmed SMTP connectivity test after the workflow tests.
+.PARAMETER BaselinePath
+Append privacy-safe live-run evidence to this JSONL file.
+.PARAMETER JUnitPath
+Write pytest JUnit XML to this temporary path.
 .EXAMPLE
 ./scripts/Invoke-LiveWorkflowSmoke.ps1
 .EXAMPLE
@@ -28,6 +32,12 @@ param(
 
     [Parameter(Mandatory = $false)]
     [switch]$SendSmtpTest
+,
+    [Parameter(Mandatory = $false)]
+    [string]$BaselinePath = (Join-Path $RepoRoot 'test-artifacts/live-workflow-baseline.jsonl'),
+
+    [Parameter(Mandatory = $false)]
+    [string]$JUnitPath = (Join-Path $env:TEMP ("hitl-live-workflow-{0}.xml" -f (Get-Date -Format 'yyyyMMdd-HHmmss')))
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,13 +53,13 @@ if (-not (Test-Path $python)) {
 
 $previousLiveSetting = $env:RUN_LIVE_WORKFLOW_TESTS
 $env:RUN_LIVE_WORKFLOW_TESTS = '1'
+$pytestExitCode = 0
 try {
     & $python -m pytest -q `
         (Join-Path $RepoRoot 'tests\test_workflows_integration.py') `
-        (Join-Path $RepoRoot 'tests\test_handoff_magentic_integration.py')
-    if ($LASTEXITCODE -ne 0) {
-        throw "Live workflow smoke tests failed with exit code $LASTEXITCODE."
-    }
+        (Join-Path $RepoRoot 'tests\test_handoff_magentic_integration.py') `
+        --junitxml=$JUnitPath
+    $pytestExitCode = $LASTEXITCODE
 }
 finally {
     if ($null -eq $previousLiveSetting) {
@@ -58,6 +68,25 @@ finally {
     else {
         $env:RUN_LIVE_WORKFLOW_TESTS = $previousLiveSetting
     }
+}
+
+$reportScript = Join-Path $RepoRoot 'scripts\record_live_smoke_result.py'
+& $python $reportScript `
+    --junit $JUnitPath `
+    --baseline $BaselinePath `
+    --source local `
+    --exit-code $pytestExitCode
+$recordExitCode = $LASTEXITCODE
+
+if (Test-Path $JUnitPath) {
+    Remove-Item $JUnitPath -Force
+}
+
+if ($recordExitCode -ne 0) {
+    throw "Unable to record the live workflow baseline."
+}
+if ($pytestExitCode -ne 0) {
+    throw "Live workflow smoke tests failed with exit code $pytestExitCode."
 }
 
 if ($SendSmtpTest) {

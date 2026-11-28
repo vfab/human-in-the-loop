@@ -122,6 +122,11 @@ completed/error/cancelled/disconnected counts, human intervention count,
 active runs, and average terminal duration. It does not return prompts,
 workflow output, recipients, or credentials.
 
+Live smoke baselines are appended as JSONL records to
+`test-artifacts/live-workflow-baseline.jsonl` by local runs. The script records
+counts, elapsed time, commit, source, outcome, and SMTP state only. JUnit XML
+is transient and is not retained in the baseline record.
+
 The test suite requires `pytest` and `pytest-asyncio`, which are not included in
 the runtime dependencies in `requirements.txt`. Install them in the virtual
 environment if needed.
