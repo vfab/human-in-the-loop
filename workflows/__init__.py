@@ -193,6 +193,15 @@ def validate_model_text(value: object, operation: str) -> str:
     return text
 
 
+def extract_agent_text(response: object, operation: str) -> str:
+    """Extract and validate text from AgentResponse or dictionary responses."""
+    if isinstance(response, dict):
+        value = response.get("content")
+    else:
+        value = getattr(response, "text", None)
+    return validate_model_text(value, operation)
+
+
 def validate_magentic_plan(value: object) -> str:
     """Validate the minimum structure for a Magentic manager plan."""
     text = validate_model_text(value, "Magentic plan")
@@ -215,6 +224,7 @@ __all__ = [
     "model_agent_options",
     "validate_magentic_plan",
     "validate_model_text",
+    "extract_agent_text",
     "reply_approved",
     "reply_text",
 ]

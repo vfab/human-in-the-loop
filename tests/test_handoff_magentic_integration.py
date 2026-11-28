@@ -332,7 +332,7 @@ class TestWorkflowEventStructure:
         """Validate Magentic workflow produces correctly formatted events."""
         logger.info("\n--- Testing: Magentic Event Format ---")
         
-        topic = "Analyze this topic"
+        topic = "Analyze cloud infrastructure cost tradeoffs for a global SaaS platform"
         event_types = []
         
         try:

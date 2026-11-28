@@ -31,6 +31,7 @@ from azure.identity import AzureCliCredential
 from . import (
     WorkflowConfig,
     bounded_model_call,
+    extract_agent_text,
     model_agent_options,
     validate_magentic_plan,
 )
@@ -209,7 +210,9 @@ async def run_magentic_workflow(
             "magentic-manager-plan",
             lambda: manager.run(manager_conversation),
         )
-        plan_text = validate_magentic_plan(response.get("content", ""))
+        plan_text = validate_magentic_plan(
+            extract_agent_text(response, "magentic manager plan")
+        )
         manager_conversation.append(Message(role="assistant", contents=plan_text))
         
         yield WorkflowEvent(
@@ -239,7 +242,9 @@ async def run_magentic_workflow(
                     "magentic-research",
                     lambda: researcher.run(researcher_conv),
                 )
-                research_text = researcher_response.get("content", "Research completed.")
+                research_text = extract_agent_text(
+                    researcher_response, "magentic research"
+                )
                 specialist_outputs["researcher"] = research_text
                 
                 yield WorkflowEvent(
@@ -258,7 +263,9 @@ async def run_magentic_workflow(
                     "magentic-manager-review",
                     lambda: manager.run(manager_conversation),
                 )
-                review_text = response.get("content", "Output accepted.")
+                review_text = extract_agent_text(
+                    response, "magentic manager review"
+                )
                 manager_conversation.append(Message(role="assistant", contents=review_text))
                 
                 yield WorkflowEvent(
@@ -284,7 +291,9 @@ async def run_magentic_workflow(
                     "magentic-evaluation",
                     lambda: evaluator.run(evaluator_conv),
                 )
-                evaluation_text = evaluator_response.get("content", "Evaluation completed.")
+                evaluation_text = extract_agent_text(
+                    evaluator_response, "magentic evaluation"
+                )
                 specialist_outputs["evaluator"] = evaluation_text
                 
                 yield WorkflowEvent(
@@ -303,7 +312,9 @@ async def run_magentic_workflow(
                     "magentic-manager-review",
                     lambda: manager.run(manager_conversation),
                 )
-                review_text = response.get("content", "Analysis accepted.")
+                review_text = extract_agent_text(
+                    response, "magentic manager review"
+                )
                 manager_conversation.append(Message(role="assistant", contents=review_text))
                 
                 yield WorkflowEvent(
@@ -335,7 +346,9 @@ async def run_magentic_workflow(
                     "magentic-synthesis",
                     lambda: synthesizer.run(synthesizer_conv),
                 )
-                final_output = synthesizer_response.get("content", "Summary created.")
+                final_output = extract_agent_text(
+                    synthesizer_response, "magentic synthesis"
+                )
                 specialist_outputs["synthesizer"] = final_output
                 
                 yield WorkflowEvent(
@@ -354,7 +367,9 @@ async def run_magentic_workflow(
                     "magentic-manager-final",
                     lambda: manager.run(manager_conversation),
                 )
-                final_assessment = response.get("content", "Final output is complete.")
+                final_assessment = extract_agent_text(
+                    response, "magentic manager final"
+                )
                 manager_conversation.append(Message(role="assistant", contents=final_assessment))
                 
                 yield WorkflowEvent(

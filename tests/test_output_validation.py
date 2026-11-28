@@ -8,6 +8,7 @@ import pytest
 from workflows import (
     WorkflowConfig,
     bounded_model_call,
+    extract_agent_text,
     validate_magentic_plan,
     validate_model_text,
 )
@@ -43,6 +44,14 @@ def test_validate_magentic_plan_requires_steps() -> None:
         "PLAN: Step 1: Research. Step 2: Evaluate. Step 3: Synthesize."
     )
     assert plan.startswith("PLAN:")
+
+
+def test_extract_agent_text_supports_agent_response_and_dict() -> None:
+    class AgentResponse:
+        text = "Response from text property"
+
+    assert extract_agent_text(AgentResponse(), "handoff") == "Response from text property"
+    assert extract_agent_text({"content": "Dictionary response"}, "handoff") == "Dictionary response"
 
 
 def test_bounded_model_call_logs_sanitized_success(

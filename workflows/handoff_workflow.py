@@ -26,7 +26,12 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, bounded_model_call, model_agent_options
+from . import (
+    WorkflowConfig,
+    bounded_model_call,
+    extract_agent_text,
+    model_agent_options,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +204,7 @@ async def run_handoff_workflow(
             "handoff-customer-service",
             lambda: customer_service.run(conversation),
         )
-        response_text = response.get("content", "I'll help you with that.")
+        response_text = extract_agent_text(response, "handoff customer response")
         conversation.append(Message(role="assistant", contents=response_text))
         
         yield WorkflowEvent(
@@ -224,7 +229,7 @@ async def run_handoff_workflow(
                 "handoff-technical-expert",
                 lambda: technical_expert.run(conversation),
             )
-            response_text = response.get("content", "I'll diagnose this technical issue.")
+            response_text = extract_agent_text(response, "handoff technical response")
             conversation.append(Message(role="assistant", contents=response_text))
             
             yield WorkflowEvent(
@@ -249,7 +254,7 @@ async def run_handoff_workflow(
                     "handoff-product-manager",
                     lambda: product_manager.run(conversation),
                 )
-                response_text = response.get("content", "I'll make a management decision on this.")
+                response_text = extract_agent_text(response, "handoff manager response")
                 conversation.append(Message(role="assistant", contents=response_text))
                 
                 yield WorkflowEvent(
@@ -274,7 +279,7 @@ async def run_handoff_workflow(
                 "handoff-product-manager",
                 lambda: product_manager.run(conversation),
             )
-            response_text = response.get("content", "I'll handle this policy matter.")
+            response_text = extract_agent_text(response, "handoff manager response")
             conversation.append(Message(role="assistant", contents=response_text))
             
             yield WorkflowEvent(
