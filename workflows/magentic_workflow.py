@@ -28,7 +28,7 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig
+from . import WorkflowConfig, bounded_model_call, model_agent_options
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +61,7 @@ async def create_magentic_manager(config: WorkflowConfig) -> Agent:
         client=chat_client,
         name="magentic_manager",
         id="magentic_manager",
+        default_options=model_agent_options(config),
         description="Magentic Manager - orchestrates specialists and makes decisions",
         instructions="""You are a Magentic Manager - a highly capable orchestrator and decision-maker.
 
@@ -88,6 +89,7 @@ async def create_researcher_agent(config: WorkflowConfig) -> Agent:
         client=chat_client,
         name="researcher",
         id="researcher",
+        default_options=model_agent_options(config),
         description="Researcher Agent - gathers and synthesizes information",
         instructions="""You are a Research Specialist. Your role is to:
 1. Gather comprehensive information on assigned research topics
@@ -106,6 +108,7 @@ async def create_evaluator_agent(config: WorkflowConfig) -> Agent:
         client=chat_client,
         name="evaluator",
         id="evaluator",
+        default_options=model_agent_options(config),
         description="Evaluator Agent - analyzes and evaluates information",
         instructions="""You are an Evaluation and Analysis Specialist. Your role is to:
 1. Receive research findings or work from other specialists
@@ -125,6 +128,7 @@ async def create_synthesizer_agent(config: WorkflowConfig) -> Agent:
         client=chat_client,
         name="synthesizer",
         id="synthesizer",
+        default_options=model_agent_options(config),
         description="Synthesizer Agent - creates coherent final output",
         instructions="""You are a Synthesis and Communication Specialist. Your role is to:
 1. Take research findings and evaluations
@@ -195,7 +199,11 @@ async def run_magentic_workflow(
             source_executor_id="system",
         )
         
-        response = await manager.run(manager_conversation)
+        response = await bounded_model_call(
+            config,
+            "magentic-manager-plan",
+            lambda: manager.run(manager_conversation),
+        )
         plan_text = response.get("content", "Plan created.")
         manager_conversation.append(Message(role="assistant", contents=plan_text))
         
@@ -221,7 +229,11 @@ async def run_magentic_workflow(
                 
                 researcher_task = f"Research task from manager: {topic}"
                 researcher_conv = [Message(role="user", contents=researcher_task)]
-                researcher_response = await researcher.run(researcher_conv)
+                researcher_response = await bounded_model_call(
+                    config,
+                    "magentic-research",
+                    lambda: researcher.run(researcher_conv),
+                )
                 research_text = researcher_response.get("content", "Research completed.")
                 specialist_outputs["researcher"] = research_text
                 
@@ -236,7 +248,11 @@ async def run_magentic_workflow(
                     Message(role="user", contents=f"Researcher output:\n{research_text}\nReview this and decide to accept or request revisions.")
                 )
                 
-                response = await manager.run(manager_conversation)
+                response = await bounded_model_call(
+                    config,
+                    "magentic-manager-review",
+                    lambda: manager.run(manager_conversation),
+                )
                 review_text = response.get("content", "Output accepted.")
                 manager_conversation.append(Message(role="assistant", contents=review_text))
                 
@@ -258,7 +274,11 @@ async def run_magentic_workflow(
                 
                 evaluator_task = f"Evaluate this research for accuracy and completeness:\n{specialist_outputs['researcher']}"
                 evaluator_conv = [Message(role="user", contents=evaluator_task)]
-                evaluator_response = await evaluator.run(evaluator_conv)
+                evaluator_response = await bounded_model_call(
+                    config,
+                    "magentic-evaluation",
+                    lambda: evaluator.run(evaluator_conv),
+                )
                 evaluation_text = evaluator_response.get("content", "Evaluation completed.")
                 specialist_outputs["evaluator"] = evaluation_text
                 
@@ -273,7 +293,11 @@ async def run_magentic_workflow(
                     Message(role="user", contents=f"Evaluator analysis:\n{evaluation_text}\nDecide how to proceed.")
                 )
                 
-                response = await manager.run(manager_conversation)
+                response = await bounded_model_call(
+                    config,
+                    "magentic-manager-review",
+                    lambda: manager.run(manager_conversation),
+                )
                 review_text = response.get("content", "Analysis accepted.")
                 manager_conversation.append(Message(role="assistant", contents=review_text))
                 
@@ -301,7 +325,11 @@ async def run_magentic_workflow(
                 
                 synthesizer_task = f"Synthesize this into a comprehensive response about: {topic}\n\nMaterials:\n{synthesis_materials}"
                 synthesizer_conv = [Message(role="user", contents=synthesizer_task)]
-                synthesizer_response = await synthesizer.run(synthesizer_conv)
+                synthesizer_response = await bounded_model_call(
+                    config,
+                    "magentic-synthesis",
+                    lambda: synthesizer.run(synthesizer_conv),
+                )
                 final_output = synthesizer_response.get("content", "Summary created.")
                 specialist_outputs["synthesizer"] = final_output
                 
@@ -316,7 +344,11 @@ async def run_magentic_workflow(
                     Message(role="user", contents=f"Final output from Synthesizer:\n{final_output}\nProvide your final assessment.")
                 )
                 
-                response = await manager.run(manager_conversation)
+                response = await bounded_model_call(
+                    config,
+                    "magentic-manager-final",
+                    lambda: manager.run(manager_conversation),
+                )
                 final_assessment = response.get("content", "Final output is complete.")
                 manager_conversation.append(Message(role="assistant", contents=final_assessment))
                 
@@ -351,4 +383,3 @@ async def run_magentic_workflow(
             data={"message": "Workflow failed. Check server logs."},
             source_executor_id="system",
         )
-

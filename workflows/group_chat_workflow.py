@@ -29,7 +29,7 @@ from agent_framework_orchestrations import AgentRequestInfoResponse, SequentialB
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, format_review_conversation, reply_approved, reply_text
+from . import WorkflowConfig, format_review_conversation, model_agent_options, reply_approved, reply_text
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +97,7 @@ async def run_group_chat_workflow(
         # Create agents for team discussion
         optimist = chat_client.as_agent(
             name="optimist",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are an optimistic team member discussing AI tool adoption. You see opportunities and potential. "
                 "Respond constructively, building on others' points while maintaining a positive outlook. "
@@ -106,6 +107,7 @@ async def run_group_chat_workflow(
         
         pragmatist = chat_client.as_agent(
             name="pragmatist",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are a pragmatic team member. You focus on practical implementation and realistic timelines. "
                 "Sometimes you respectfully disagree with overly optimistic views with concrete reasoning. "
@@ -115,6 +117,7 @@ async def run_group_chat_workflow(
         
         creative = chat_client.as_agent(
             name="creative",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are a creative team member. You propose innovative solutions and think outside the box. "
                 "Offer alternative approaches that might not be conventional but are worth considering. "

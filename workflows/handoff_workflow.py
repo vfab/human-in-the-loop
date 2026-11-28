@@ -26,7 +26,7 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig
+from . import WorkflowConfig, bounded_model_call, model_agent_options
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +61,7 @@ async def create_customer_service_agent(config: WorkflowConfig) -> Agent:
         client=chat_client,
         name="customer_service_agent",
         id="customer_service_agent",
+        default_options=model_agent_options(config),
         description="Customer Service Agent - handles initial support requests",
         instructions="""You are a friendly Customer Service Agent. Your role is to:
 1. Listen to customer issues with empathy
@@ -83,6 +84,7 @@ async def create_technical_expert_agent(config: WorkflowConfig) -> Agent:
         client=chat_client,
         name="technical_expert_agent",
         id="technical_expert_agent",
+        default_options=model_agent_options(config),
         description="Technical Expert Agent - handles technical issues",
         instructions="""You are a Technical Expert. Your role is to:
 1. Analyze technical issues in depth
@@ -107,6 +109,7 @@ async def create_product_manager_agent(config: WorkflowConfig) -> Agent:
         client=chat_client,
         name="product_manager_agent",
         id="product_manager_agent",
+        default_options=model_agent_options(config),
         description="Product Manager Agent - final decision authority",
         instructions="""You are a Product Manager - the final decision authority. Your role is to:
 1. Review issues that require policy or executive decisions
@@ -191,7 +194,11 @@ async def run_handoff_workflow(
             source_executor_id="system",
         )
         
-        response = await customer_service.run(conversation)
+        response = await bounded_model_call(
+            config,
+            "handoff-customer-service",
+            lambda: customer_service.run(conversation),
+        )
         response_text = response.get("content", "I'll help you with that.")
         conversation.append(Message(role="assistant", contents=response_text))
         
@@ -212,7 +219,11 @@ async def run_handoff_workflow(
             
             # Phase 2: Technical Expert takes over
             logger.info("Phase 2: Technical Expert")
-            response = await technical_expert.run(conversation)
+            response = await bounded_model_call(
+                config,
+                "handoff-technical-expert",
+                lambda: technical_expert.run(conversation),
+            )
             response_text = response.get("content", "I'll diagnose this technical issue.")
             conversation.append(Message(role="assistant", contents=response_text))
             
@@ -233,7 +244,11 @@ async def run_handoff_workflow(
                 
                 # Phase 3: Product Manager makes final decision
                 logger.info("Phase 3: Product Manager")
-                response = await product_manager.run(conversation)
+                response = await bounded_model_call(
+                    config,
+                    "handoff-product-manager",
+                    lambda: product_manager.run(conversation),
+                )
                 response_text = response.get("content", "I'll make a management decision on this.")
                 conversation.append(Message(role="assistant", contents=response_text))
                 
@@ -254,7 +269,11 @@ async def run_handoff_workflow(
             
             # Phase 2b: Product Manager (direct from customer service)
             logger.info("Phase 2b: Product Manager (direct)")
-            response = await product_manager.run(conversation)
+            response = await bounded_model_call(
+                config,
+                "handoff-product-manager",
+                lambda: product_manager.run(conversation),
+            )
             response_text = response.get("content", "I'll handle this policy matter.")
             conversation.append(Message(role="assistant", contents=response_text))
             
@@ -288,4 +307,3 @@ async def run_handoff_workflow(
             data={"message": "Workflow failed. Check server logs."},
             source_executor_id="system",
         )
-

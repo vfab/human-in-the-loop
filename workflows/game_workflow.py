@@ -36,7 +36,7 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, reply_text
+from . import WorkflowConfig, model_agent_options, reply_text
 
 logger = logging.getLogger(__name__)
 
@@ -203,6 +203,7 @@ async def run_game_workflow(
         # Create guessing agent
         guesser_agent = chat_client.as_agent(
             name="guesser",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are playing a number guessing game. The human will tell you "
                 "if your guess is too high or too low. Use this feedback to narrow "

@@ -23,7 +23,7 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig
+from . import WorkflowConfig, bounded_model_call, model_agent_options
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +110,7 @@ async def run_handoff_workflow(
 
         customer_service_agent = chat_client.as_agent(
             name="customer_service_agent",
+            default_options=model_agent_options(config),
             instructions="""You are a friendly Customer Service Agent. Your role is to:
 1. Listen to customer issues with empathy
 2. Attempt to resolve simple issues (password reset, billing questions, account info)
@@ -120,7 +121,11 @@ async def run_handoff_workflow(
 Be conversational, helpful, and professional.""",
         )
 
-        response = await customer_service_agent.run(topic)
+        response = await bounded_model_call(
+            config,
+            "handoff-customer-service",
+            lambda: customer_service_agent.run(topic),
+        )
         response_text = response.text or "(no response)"
         
         yield WorkflowEvent(
@@ -142,6 +147,7 @@ Be conversational, helpful, and professional.""",
             logger.info("Phase 3: Product Manager (escalation)")
             product_manager_agent = chat_client.as_agent(
                 name="product_manager_agent",
+                default_options=model_agent_options(config),
                 instructions="""You are a Product Manager - final decision authority. Your role is to:
 1. Review escalated issues requiring policy or executive decisions
 2. Make judgments on product changes, workarounds, or exceptions
@@ -153,7 +159,11 @@ Be authoritative but empathetic.""",
             )
 
             context = f"Initial Request: {topic}\n\nCustomer Service Agent Response: {response_text}"
-            response = await product_manager_agent.run(context)
+            response = await bounded_model_call(
+                config,
+                "handoff-product-manager",
+                lambda: product_manager_agent.run(context),
+            )
             response_text = response.text or "(no response)"
 
             yield WorkflowEvent(
@@ -174,6 +184,7 @@ Be authoritative but empathetic.""",
             logger.info("Phase 2: Technical Expert")
             technical_expert_agent = chat_client.as_agent(
                 name="technical_expert_agent",
+                default_options=model_agent_options(config),
                 instructions="""You are a Technical Expert. Your role is to:
 1. Analyze technical issues in depth
 2. Provide troubleshooting steps and solutions
@@ -185,7 +196,11 @@ Be technical but clear.""",
             )
 
             context = f"Initial Request: {topic}\n\nCustomer Service Agent Response: {response_text}"
-            response = await technical_expert_agent.run(context)
+            response = await bounded_model_call(
+                config,
+                "handoff-technical-expert",
+                lambda: technical_expert_agent.run(context),
+            )
             response_text = response.text or "(no response)"
 
             yield WorkflowEvent(

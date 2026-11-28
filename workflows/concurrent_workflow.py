@@ -31,7 +31,7 @@ from agent_framework_orchestrations import AgentRequestInfoResponse, ConcurrentB
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, reply_approved
+from . import WorkflowConfig, bounded_model_call, model_agent_options, reply_approved
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,7 @@ class ConcurrentWorkflowState:
 
 
 async def aggregate_with_synthesis(
+    config: WorkflowConfig,
     chat_client: OpenAIChatCompletionClient,
     results: list[AgentExecutorResponse]
 ) -> str:
@@ -118,7 +119,11 @@ async def aggregate_with_synthesis(
     )
     user_msg = Message("user", ["\n\n".join(expert_sections) + guidance_text])
     
-    response = await chat_client.get_response([system_msg, user_msg])
+    response = await bounded_model_call(
+        config,
+        "concurrent-synthesis",
+        lambda: chat_client.get_response([system_msg, user_msg]),
+    )
     return response.messages[-1].text if response.messages else ""
 
 
@@ -179,6 +184,7 @@ async def run_concurrent_workflow(
         # Create agents from different perspectives
         technical_analyst = state.chat_client.as_agent(
             name="technical_analyst",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are a technical analyst. When given a topic, provide a technical "
                 "perspective focusing on implementation details, performance, and architecture. "
@@ -188,6 +194,7 @@ async def run_concurrent_workflow(
         
         business_analyst = state.chat_client.as_agent(
             name="business_analyst",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are a business analyst. When given a topic, provide a business "
                 "perspective focusing on ROI, market impact, and strategic value. "
@@ -197,6 +204,7 @@ async def run_concurrent_workflow(
         
         ux_analyst = state.chat_client.as_agent(
             name="ux_analyst",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are a UX analyst. When given a topic, provide a user experience "
                 "perspective focusing on usability, accessibility, and user satisfaction. "
@@ -210,7 +218,7 @@ async def run_concurrent_workflow(
                 participants=[technical_analyst, business_analyst, ux_analyst]
             )
             .with_aggregator(
-                lambda results: aggregate_with_synthesis(state.chat_client, results)
+                lambda results: aggregate_with_synthesis(config, state.chat_client, results)
             )
             .with_request_info(agents=["technical_analyst", "business_analyst", "ux_analyst"])
             .build()

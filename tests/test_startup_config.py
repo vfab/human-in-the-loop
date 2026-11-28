@@ -9,6 +9,20 @@ import main
 from workflows import WorkflowConfig
 
 
+def test_workflow_config_loads_model_call_limits(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MODEL_MAX_RETRIES", "3")
+    monkeypatch.setenv("MODEL_TIMEOUT_SECONDS", "45")
+    monkeypatch.setenv("MODEL_MAX_CONCURRENT_CALLS", "2")
+    monkeypatch.setenv("MODEL_MAX_TOKENS", "1024")
+
+    config = WorkflowConfig.from_env()
+
+    assert config.model_max_retries == 3
+    assert config.model_timeout_seconds == 45
+    assert config.model_max_concurrent_calls == 2
+    assert config.model_max_tokens == 1024
+
+
 @pytest.mark.parametrize(
     ("api_key", "endpoint", "deployment", "expected_error"),
     [

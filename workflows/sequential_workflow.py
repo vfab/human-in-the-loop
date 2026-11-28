@@ -29,7 +29,7 @@ from agent_framework_orchestrations import AgentRequestInfoResponse, SequentialB
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, format_review_conversation, reply_text
+from . import WorkflowConfig, format_review_conversation, model_agent_options, reply_text
 
 logger = logging.getLogger(__name__)
 
@@ -84,11 +84,13 @@ async def run_sequential_workflow(
         # Create agents for sequential document review
         drafter = chat_client.as_agent(
             name="drafter",
+            default_options=model_agent_options(config),
             instructions="You are a document drafter. When given a topic, create a brief draft (2-3 sentences).",
         )
         
         editor = chat_client.as_agent(
             name="editor",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are an editor. Review the draft and suggest improvements. "
                 "Incorporate any human feedback that was provided."
@@ -97,6 +99,7 @@ async def run_sequential_workflow(
         
         finalizer = chat_client.as_agent(
             name="finalizer",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are a finalizer. Take the edited content and create a polished final version. "
                 "Incorporate any additional feedback provided."

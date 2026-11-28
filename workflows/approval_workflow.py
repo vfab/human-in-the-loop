@@ -27,7 +27,7 @@ from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 from agent_framework import WorkflowEvent
 
-from . import WorkflowConfig, reply_approved
+from . import WorkflowConfig, bounded_model_call, model_agent_options, reply_approved
 
 logger = logging.getLogger(__name__)
 
@@ -242,6 +242,7 @@ async def run_approval_workflow(
         # Create email assistant agent
         email_agent = chat_client.as_agent(
             name="Email Writer",
+            default_options=model_agent_options(config),
             instructions=(
                 "You are an excellent email assistant. Your role is to respond to incoming emails. "
                 "Be professional, clear, and concise. "
@@ -277,7 +278,11 @@ async def run_approval_workflow(
                 )
                 
                 # Generate response
-                response = await email_agent.run(message)
+                response = await bounded_model_call(
+                    config,
+                    "approval-email-draft",
+                    lambda: email_agent.run(message),
+                )
                 draft_body = response.text
                 
                 yield WorkflowEvent(

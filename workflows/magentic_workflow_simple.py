@@ -23,7 +23,7 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig
+from . import WorkflowConfig, bounded_model_call, model_agent_options
 
 logger = logging.getLogger(__name__)
 
@@ -93,6 +93,7 @@ async def run_magentic_workflow(
 
         manager_agent = chat_client.as_agent(
             name="magentic_manager",
+            default_options=model_agent_options(config),
             instructions="""You are a Magentic Manager - a coordinator for a specialist team.
 
 Your role:
@@ -107,7 +108,11 @@ Your role:
 Be systematic, plan-driven, and manage quality. Keep responses to 3-4 sentences.""",
         )
 
-        plan_response = await manager_agent.run(f"Task: {topic}")
+        plan_response = await bounded_model_call(
+            config,
+            "magentic-manager-plan",
+            lambda: manager_agent.run(f"Task: {topic}"),
+        )
         plan_text = plan_response.text or "(no plan generated)"
 
         yield WorkflowEvent(
@@ -126,6 +131,7 @@ Be systematic, plan-driven, and manage quality. Keep responses to 3-4 sentences.
 
         researcher_agent = chat_client.as_agent(
             name="researcher",
+            default_options=model_agent_options(config),
             instructions="""You are a Research Specialist on the team.
 
 Your role:
@@ -138,7 +144,11 @@ Be thorough and organized.""",
         )
 
         research_context = f"Task: {topic}\n\nManager's Plan: {plan_text}\n\nResearch this task thoroughly."
-        research_response = await researcher_agent.run(research_context)
+        research_response = await bounded_model_call(
+            config,
+            "magentic-research",
+            lambda: researcher_agent.run(research_context),
+        )
         research_text = research_response.text or "(no research)"
 
         yield WorkflowEvent(
@@ -157,6 +167,7 @@ Be thorough and organized.""",
 
         evaluator_agent = chat_client.as_agent(
             name="evaluator",
+            default_options=model_agent_options(config),
             instructions="""You are an Evaluation Specialist on the team.
 
 Your role:
@@ -169,7 +180,11 @@ Be thorough and fair in your assessment.""",
         )
 
         eval_context = f"Task: {topic}\n\nResearch Findings:\n{research_text}\n\nEvaluate the quality and completeness of this research."
-        eval_response = await evaluator_agent.run(eval_context)
+        eval_response = await bounded_model_call(
+            config,
+            "magentic-evaluation",
+            lambda: evaluator_agent.run(eval_context),
+        )
         eval_text = eval_response.text or "(no evaluation)"
 
         yield WorkflowEvent(
@@ -188,6 +203,7 @@ Be thorough and fair in your assessment.""",
 
         synthesizer_agent = chat_client.as_agent(
             name="synthesizer",
+            default_options=model_agent_options(config),
             instructions="""You are a Synthesis Specialist on the team.
 
 Your role:
@@ -201,7 +217,11 @@ Integrate all materials into a coherent narrative.""",
         )
 
         synth_context = f"Task: {topic}\n\nResearch:\n{research_text}\n\nEvaluation:\n{eval_text}\n\nCreate a final synthesis."
-        synth_response = await synthesizer_agent.run(synth_context)
+        synth_response = await bounded_model_call(
+            config,
+            "magentic-synthesis",
+            lambda: synthesizer_agent.run(synth_context),
+        )
         synth_text = synth_response.text or "(no synthesis)"
 
         yield WorkflowEvent(
@@ -220,7 +240,11 @@ Integrate all materials into a coherent narrative.""",
 
         # Manager's final review
         final_review_context = f"Task: {topic}\n\nFinal Output:\n{synth_text}\n\nApprove this output or request revisions (keep to 1-2 sentences)."
-        final_response = await manager_agent.run(final_review_context)
+        final_response = await bounded_model_call(
+            config,
+            "magentic-manager-final",
+            lambda: manager_agent.run(final_review_context),
+        )
         final_text = final_response.text or "(no final review)"
 
         yield WorkflowEvent(
@@ -247,4 +271,3 @@ Integrate all materials into a coherent narrative.""",
             data={"content": "Workflow failed. Check server logs."},
             source_executor_id="system"
         )
-

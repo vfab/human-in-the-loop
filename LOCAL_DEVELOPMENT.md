@@ -42,6 +42,13 @@ or `AZURE_OPENAI_CHAT_MODEL`.
   development behavior.
 * `AZURE_OPENAI_API_VERSION`: optional; the application default is
   `2024-10-21`
+* `MODEL_MAX_RETRIES`: optional retry count for transient model call failures;
+  default `2`.
+* `MODEL_TIMEOUT_SECONDS`: optional per-call timeout; default `60`.
+* `MODEL_MAX_CONCURRENT_CALLS`: optional shared model-call concurrency limit;
+  default `4`.
+* `MODEL_MAX_TOKENS`: optional maximum generated tokens per agent response;
+  default `2048`.
 * `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `EMAIL_RECIPIENT`:
   optional settings for the email workflow and dashboard notifications; the
   default SMTP host is `smtp.gmail.com` and port is `465`. If
