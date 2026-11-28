@@ -18,6 +18,11 @@ from datetime import datetime
 import pytest
 from dotenv import load_dotenv
 
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_LIVE_WORKFLOW_TESTS") != "1",
+    reason="Live workflow tests require RUN_LIVE_WORKFLOW_TESTS=1",
+)
+
 # Setup path
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -75,7 +80,7 @@ class TestHandoffWorkflow:
         try:
             async for event in run_handoff_workflow(self.config, topic):
                 events.append(event)
-                logger.info(f"  Event: {event.type} - {event.description[:60]}")
+                logger.info(f"  Event: {event.type} - {str(getattr(event, 'data', {}))[:60]}")
                 
             duration = (datetime.now() - start_time).total_seconds()
             logger.info(f"✓ Test passed ({len(events)} events, {duration:.1f}s)")
@@ -101,7 +106,7 @@ class TestHandoffWorkflow:
         try:
             async for event in run_handoff_workflow(self.config, topic):
                 events.append(event)
-                logger.info(f"  Event: {event.type} - {event.description[:60]}")
+                logger.info(f"  Event: {event.type} - {str(getattr(event, 'data', {}))[:60]}")
                 
             duration = (datetime.now() - start_time).total_seconds()
             logger.info(f"✓ Test passed ({len(events)} events, {duration:.1f}s)")
@@ -129,7 +134,7 @@ class TestHandoffWorkflow:
         try:
             async for event in run_handoff_workflow(self.config, topic):
                 events.append(event)
-                logger.info(f"  Event: {event.type} - {event.description[:60]}")
+                logger.info(f"  Event: {event.type} - {str(getattr(event, 'data', {}))[:60]}")
                 
             duration = (datetime.now() - start_time).total_seconds()
             logger.info(f"✓ Test passed ({len(events)} events, {duration:.1f}s)")
@@ -156,7 +161,7 @@ class TestHandoffWorkflow:
         try:
             async for event in run_handoff_workflow(self.config, topic):
                 events.append(event)
-                logger.info(f"  Event: {event.type} - {event.description[:60]}")
+                logger.info(f"  Event: {event.type} - {str(getattr(event, 'data', {}))[:60]}")
                 
             duration = (datetime.now() - start_time).total_seconds()
             logger.info(f"✓ Test passed ({len(events)} events, {duration:.1f}s)")
@@ -196,7 +201,7 @@ class TestMagenticWorkflow:
         try:
             async for event in run_magentic_workflow(self.config, topic):
                 events.append(event)
-                logger.info(f"  Event: {event.type} - {event.description[:60]}")
+                logger.info(f"  Event: {event.type} - {str(getattr(event, 'data', {}))[:60]}")
                 
             duration = (datetime.now() - start_time).total_seconds()
             logger.info(f"✓ Test passed ({len(events)} events, {duration:.1f}s)")
@@ -222,7 +227,7 @@ class TestMagenticWorkflow:
         try:
             async for event in run_magentic_workflow(self.config, topic):
                 events.append(event)
-                logger.info(f"  Event: {event.type} - {event.description[:60]}")
+                logger.info(f"  Event: {event.type} - {str(getattr(event, 'data', {}))[:60]}")
                 
             duration = (datetime.now() - start_time).total_seconds()
             logger.info(f"✓ Test passed ({len(events)} events, {duration:.1f}s)")
@@ -247,7 +252,7 @@ class TestMagenticWorkflow:
         try:
             async for event in run_magentic_workflow(self.config, topic):
                 events.append(event)
-                logger.info(f"  Event: {event.type} - {event.description[:60]}")
+                logger.info(f"  Event: {event.type} - {str(getattr(event, 'data', {}))[:60]}")
                 
             duration = (datetime.now() - start_time).total_seconds()
             logger.info(f"✓ Test passed ({len(events)} events, {duration:.1f}s)")
@@ -272,7 +277,7 @@ class TestMagenticWorkflow:
         try:
             async for event in run_magentic_workflow(self.config, topic):
                 events.append(event)
-                logger.info(f"  Event: {event.type} - {event.description[:60]}")
+                logger.info(f"  Event: {event.type} - {str(getattr(event, 'data', {}))[:60]}")
                 
             duration = (datetime.now() - start_time).total_seconds()
             logger.info(f"✓ Test passed ({len(events)} events, {duration:.1f}s)")
@@ -311,7 +316,7 @@ class TestWorkflowEventStructure:
             async for event in run_handoff_workflow(self.config, topic):
                 # Validate event structure
                 assert hasattr(event, 'type'), "Event missing 'type' attribute"
-                assert hasattr(event, 'description'), "Event missing 'description' attribute"
+                assert hasattr(event, 'data'), "Event missing 'data' attribute"
                 event_types.append(event.type)
                 
             logger.info(f"✓ Event types received: {event_types}")
@@ -334,7 +339,7 @@ class TestWorkflowEventStructure:
             async for event in run_magentic_workflow(self.config, topic):
                 # Validate event structure
                 assert hasattr(event, 'type'), "Event missing 'type' attribute"
-                assert hasattr(event, 'description'), "Event missing 'description' attribute"
+                assert hasattr(event, 'data'), "Event missing 'data' attribute"
                 event_types.append(event.type)
                 
             logger.info(f"✓ Event types received: {event_types}")

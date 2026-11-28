@@ -26,7 +26,7 @@ from agent_framework import (
     WorkflowEvent,
     WorkflowRunState,
 )
-from agent_framework._workflows._agent_executor import AgentExecutorResponse
+from agent_framework import AgentExecutorResponse
 from agent_framework_orchestrations import AgentRequestInfoResponse, ConcurrentBuilder
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential

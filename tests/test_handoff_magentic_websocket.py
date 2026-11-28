@@ -54,7 +54,7 @@ def post_json(path: str, body: dict) -> dict:
         raise
 
 
-async def test_workflow(workflow_id: str, test_name: str, topic: str, max_events: int = 100) -> dict:
+async def _run_workflow(workflow_id: str, test_name: str, topic: str, max_events: int = 100) -> dict:
     """Test a workflow via WebSocket."""
     print(f"\n{'='*70}")
     print(f"TEST: {test_name}")
@@ -197,7 +197,7 @@ async def main():
     print("="*70)
     
     for test_id, (test_name, topic) in enumerate(HANDOFF_SCENARIOS.items(), 1):
-        result = await test_workflow("handoff", f"Handoff-{test_id}: {test_name}", topic)
+        result = await _run_workflow("handoff", f"Handoff-{test_id}: {test_name}", topic)
         results.append(result)
     
     # Test Magentic workflow
@@ -206,7 +206,7 @@ async def main():
     print("="*70)
     
     for test_id, (test_name, topic) in enumerate(MAGENTIC_SCENARIOS.items(), 1):
-        result = await test_workflow("magentic", f"Magentic-{test_id}: {test_name}", topic)
+        result = await _run_workflow("magentic", f"Magentic-{test_id}: {test_name}", topic)
         results.append(result)
     
     # Print summary
@@ -241,5 +241,4 @@ async def main():
 if __name__ == "__main__":
     exit_code = asyncio.run(main())
     sys.exit(exit_code)
-
 

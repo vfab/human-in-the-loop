@@ -37,6 +37,9 @@ or `AZURE_OPENAI_CHAT_MODEL`.
 
 * `AZURE_OPENAI_API_KEY`: optional for local use; if omitted, workflows use
   `AzureCliCredential` and require `az login`
+* `APP_ENV`: optional application mode. Set to `production` in deployed
+  environments to disable `/debug/config`; local development defaults to
+  development behavior.
 * `AZURE_OPENAI_API_VERSION`: optional; the application default is
   `2024-10-21`
 * `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `EMAIL_RECIPIENT`:
@@ -86,6 +89,10 @@ Run the test suite from the activated project environment:
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
+
+Live Azure workflow tests are opt-in. Set
+`RUN_LIVE_WORKFLOW_TESTS=1` before running pytest only when valid Azure OpenAI
+configuration is available and a live provider call is intended.
 
 The test suite requires `pytest` and `pytest-asyncio`, which are not included in
 the runtime dependencies in `requirements.txt`. Install them in the virtual

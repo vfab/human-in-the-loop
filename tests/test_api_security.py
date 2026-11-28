@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -11,6 +12,38 @@ from starlette.requests import Request
 import main
 from main import ApprovalRequest, InputRequest, StartWorkflowRequest
 from workflows.concurrent_workflow import _is_batch_item_approved
+
+
+def test_debug_config_is_hidden_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+
+    with pytest.raises(HTTPException) as exc_info:
+        asyncio.run(main.debug_config())
+
+    assert exc_info.value.status_code == 404
+
+
+def test_debug_config_is_available_outside_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setattr(
+        main,
+        "_config",
+        SimpleNamespace(
+            azure_openai_endpoint="https://example.invalid",
+            azure_openai_chat_deployment="test",
+            smtp_host="smtp.example.com",
+            smtp_user="sender@example.com",
+            email_recipient="reviewer@example.com",
+        ),
+    )
+
+    result = asyncio.run(main.debug_config())
+
+    assert "azure_openai_endpoint" in result
 
 
 class RecordingWebSocket:
@@ -159,6 +192,62 @@ def test_approval_delivers_response_to_matching_pending_request(
         }
 
     asyncio.run(submit_approval())
+
+
+def test_approval_delivers_snapshotted_action_and_rejects_duplicate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def submit_twice() -> None:
+        waiter = asyncio.get_running_loop().create_future()
+        monkeypatch.setattr(
+            main,
+            "_active_runs",
+            {
+                "run": {
+                    "workflow_id": "approval",
+                    "pending_requests": {
+                        "approval-request": {
+                            "kind": "approval",
+                            "decision_ids": set(),
+                            "action": {
+                                "recipient": "recipient@example.com",
+                                "subject": "Re: Original subject",
+                                "body": "Approved draft",
+                            },
+                        }
+                    },
+                    "waiters": {"approval-request": waiter},
+                }
+            },
+        )
+
+        result = await main.submit_approval(
+            "approval",
+            ApprovalRequest(
+                run_id="run",
+                request_id="approval-request",
+                approved=True,
+            ),
+        )
+        assert result == {"status": "accepted"}
+        assert waiter.result()["action"] == {
+            "recipient": "recipient@example.com",
+            "subject": "Re: Original subject",
+            "body": "Approved draft",
+        }
+
+        with pytest.raises(HTTPException) as exc_info:
+            await main.submit_approval(
+                "approval",
+                ApprovalRequest(
+                    run_id="run",
+                    request_id="approval-request",
+                    approved=True,
+                ),
+            )
+        assert exc_info.value.status_code == 409
+
+    asyncio.run(submit_twice())
 
 
 def test_batch_approval_requires_decisions_for_exact_pending_items(

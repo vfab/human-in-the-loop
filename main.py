@@ -39,6 +39,7 @@ import logging
 import os
 import smtplib
 import uuid
+from copy import deepcopy
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -472,6 +473,13 @@ def _deliver_response(run_id: str, request_id: str, response: dict[str, Any]) ->
     waiter = run_info["waiters"].get(request_id)
     if waiter is None or waiter.done():
         raise HTTPException(status_code=409, detail="Request is not awaiting a response")
+    pending_request = run_info["pending_requests"].pop(request_id, None)
+    if pending_request is None:
+        raise HTTPException(status_code=409, detail="Request is not pending")
+    action = pending_request.get("action")
+    if isinstance(action, dict):
+        response = {**response, "action": deepcopy(action)}
+    run_info["waiters"].pop(request_id, None)
     waiter.set_result(response)
 
 
@@ -522,6 +530,14 @@ async def _request_response(
             if isinstance(item, dict) and isinstance(item.get("request_id"), str)
         },
     }
+    if response_kind == "approval":
+        action = {
+            "recipient": str(payload.get("recipient") or ""),
+            "subject": str(payload.get("subject") or ""),
+            "body": str(payload.get("content") or ""),
+        }
+        if all(action.values()):
+            run_info["pending_requests"][request_id]["action"] = deepcopy(action)
     disconnect_task = asyncio.ensure_future(_watch_disconnect(websocket))
     try:
         notification_status = None
@@ -728,6 +744,8 @@ async def websocket_workflow_stream(websocket: WebSocket, workflow_id: str, run_
                             "request_id": request_id,
                             "prompt": data.get("prompt", "Approve?"),
                             "content": data.get("content", ""),
+                            "recipient": data.get("recipient", ""),
+                            "subject": data.get("subject", ""),
                             "email_context": data.get("email_context", ""),
                             "agent_name": data.get("agent", ""),
                             "severity": "info",
@@ -920,6 +938,10 @@ async def health_check() -> dict[str, Any]:
 @app.get("/debug/config")
 async def debug_config() -> dict[str, Any]:
     """Debug endpoint to check configuration (DO NOT USE IN PRODUCTION)."""
+    app_environment = os.getenv("APP_ENV", "").strip().lower()
+    if app_environment in {"production", "prod"}:
+        raise HTTPException(status_code=404, detail="Not found")
+
     if not _config:
         return {"error": "Config not initialized"}
     

@@ -121,6 +121,31 @@ def send_email_via_smtp(config: WorkflowConfig, email: Email, body: str) -> None
     send_smtp_message(config, f"Re: {email.subject}", body)
 
 
+def send_approved_email_via_smtp(
+    config: WorkflowConfig,
+    action: dict[str, str],
+) -> None:
+    """Send the exact recipient, subject, and body captured by approval."""
+    validate_smtp_config(config)
+    recipient = action.get("recipient", "")
+    subject = action.get("subject", "")
+    body = action.get("body", "")
+    if not recipient or not subject or not body:
+        raise ValueError("Approved email action is incomplete")
+
+    message = EmailMessage()
+    message["From"] = config.smtp_user
+    message["To"] = recipient
+    message["Subject"] = subject
+    message.set_content(body)
+
+    smtp_host = config.smtp_host or "smtp.gmail.com"
+    smtp_port = config.smtp_port or 465
+    with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=15) as smtp:
+        smtp.login(config.smtp_user, config.smtp_password)
+        smtp.send_message(message)
+
+
 def send_notification_email(
     config: WorkflowConfig,
     workflow_id: str,
@@ -280,6 +305,7 @@ async def run_approval_workflow(
                         "prompt": f"Send this response to {_resolve_email_recipient(config)}?",
                         "subject": f"Re: {email.subject}",
                         "content": draft_body,
+                        "recipient": _resolve_email_recipient(config),
                         "email_context": f"Original email:\n{email}",
                     },
                     source_executor_id="system"
@@ -294,8 +320,15 @@ async def run_approval_workflow(
                     continue
                 
                 try:
-                    recipient = _resolve_email_recipient(config)
-                    await asyncio.to_thread(send_email_via_smtp, config, email, draft_body)
+                    action = reply.get("action") if isinstance(reply, dict) else None
+                    if not isinstance(action, dict):
+                        action = {
+                            "recipient": _resolve_email_recipient(config),
+                            "subject": f"Re: {email.subject}",
+                            "body": draft_body,
+                        }
+                    recipient = action["recipient"]
+                    await asyncio.to_thread(send_approved_email_via_smtp, config, action)
                     yield WorkflowEvent(
                         type="agent_message",
                         data={

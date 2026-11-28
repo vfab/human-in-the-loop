@@ -196,6 +196,46 @@ def test_notification_email_sends_generic_message(
     assert sent[1].get_content().strip() == "Draft"
 
 
+def test_approved_email_uses_snapshotted_action(
+    monkeypatch: pytest.MonkeyPatch,
+    configured: WorkflowConfig,
+) -> None:
+    from workflows.approval_workflow import send_approved_email_via_smtp
+
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            pass
+
+        def login(self, user, password):
+            pass
+
+        def send_message(self, message):
+            sent.append(message)
+
+    monkeypatch.setattr("workflows.approval_workflow.smtplib.SMTP_SSL", FakeSMTP)
+    send_approved_email_via_smtp(
+        configured,
+        {
+            "recipient": "bound@example.com",
+            "subject": "Re: Bound subject",
+            "body": "Bound approved body",
+        },
+    )
+
+    assert len(sent) == 1
+    assert sent[0]["To"] == "bound@example.com"
+    assert sent[0]["Subject"] == "Re: Bound subject"
+    assert sent[0].get_content().strip() == "Bound approved body"
+
+
 def test_concurrent_batch_notification_contains_each_analyst_response(
     monkeypatch: pytest.MonkeyPatch,
     configured: WorkflowConfig,

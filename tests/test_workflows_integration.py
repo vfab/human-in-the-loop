@@ -21,6 +21,11 @@ from dataclasses import dataclass
 import pytest
 from dotenv import load_dotenv
 
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_LIVE_WORKFLOW_TESTS") != "1",
+    reason="Live workflow tests require RUN_LIVE_WORKFLOW_TESTS=1",
+)
+
 # Setup path
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
