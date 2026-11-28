@@ -23,7 +23,12 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, bounded_model_call, model_agent_options
+from . import (
+    WorkflowConfig,
+    bounded_model_call,
+    model_agent_options,
+    validate_model_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +131,7 @@ Be conversational, helpful, and professional.""",
             "handoff-customer-service",
             lambda: customer_service_agent.run(topic),
         )
-        response_text = response.text or "(no response)"
+        response_text = validate_model_text(response.text, "handoff response")
         
         yield WorkflowEvent(
             type="agent_message",

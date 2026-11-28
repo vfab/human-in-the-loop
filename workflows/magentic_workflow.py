@@ -28,7 +28,12 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, bounded_model_call, model_agent_options
+from . import (
+    WorkflowConfig,
+    bounded_model_call,
+    model_agent_options,
+    validate_magentic_plan,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -204,7 +209,7 @@ async def run_magentic_workflow(
             "magentic-manager-plan",
             lambda: manager.run(manager_conversation),
         )
-        plan_text = response.get("content", "Plan created.")
+        plan_text = validate_magentic_plan(response.get("content", ""))
         manager_conversation.append(Message(role="assistant", contents=plan_text))
         
         yield WorkflowEvent(

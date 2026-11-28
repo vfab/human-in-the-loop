@@ -23,7 +23,12 @@ from agent_framework import (
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, bounded_model_call, model_agent_options
+from . import (
+    WorkflowConfig,
+    bounded_model_call,
+    model_agent_options,
+    validate_magentic_plan,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +118,7 @@ Be systematic, plan-driven, and manage quality. Keep responses to 3-4 sentences.
             "magentic-manager-plan",
             lambda: manager_agent.run(f"Task: {topic}"),
         )
-        plan_text = plan_response.text or "(no plan generated)"
+        plan_text = validate_magentic_plan(plan_response.text)
 
         yield WorkflowEvent(
             type="agent_message",

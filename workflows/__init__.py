@@ -14,6 +14,7 @@ credentials, and yields events for the dashboard to display and handle.
 import os
 import asyncio
 import logging
+import time
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Optional, Sequence, TypeVar
 
@@ -124,30 +125,83 @@ async def bounded_model_call(
     """Apply timeout, retry, and concurrency limits to one model operation."""
     last_error: BaseException | None = None
     semaphore = _concurrency_semaphore(config.model_max_concurrent_calls)
+    started = time.monotonic()
 
     for attempt in range(config.model_max_retries + 1):
         try:
             async with semaphore:
-                return await asyncio.wait_for(
+                result = await asyncio.wait_for(
                     call(),
                     timeout=config.model_timeout_seconds,
                 )
+            duration_ms = int((time.monotonic() - started) * 1000)
+            logger.info(
+                "Model call outcome=success operation=%s duration_ms=%d",
+                operation,
+                duration_ms,
+            )
+            return result
         except TimeoutError:
+            duration_ms = int((time.monotonic() - started) * 1000)
+            logger.warning(
+                "Model call outcome=timeout operation=%s duration_ms=%d",
+                operation,
+                duration_ms,
+            )
             raise
         except (ConnectionError, OSError) as exc:
             last_error = exc
             if attempt >= config.model_max_retries:
                 break
             logger.warning(
-                "Model call retry operation=%s attempt=%d",
+                "Model call outcome=retry operation=%s attempt=%d",
                 operation,
                 attempt + 1,
             )
             await asyncio.sleep(0.05 * (attempt + 1))
+        except Exception as exc:
+            duration_ms = int((time.monotonic() - started) * 1000)
+            logger.error(
+                "Model call outcome=failure operation=%s duration_ms=%d "
+                "exception_type=%s",
+                operation,
+                duration_ms,
+                type(exc).__name__,
+            )
+            raise
 
+    duration_ms = int((time.monotonic() - started) * 1000)
+    logger.error(
+        "Model call outcome=failure operation=%s duration_ms=%d",
+        operation,
+        duration_ms,
+    )
     raise RuntimeError(
         f"Model call failed after retries (operation={operation})"
     ) from last_error
+
+
+def validate_model_text(value: object, operation: str) -> str:
+    """Require bounded, non-empty text from a model response."""
+    if not isinstance(value, str):
+        raise ValueError(f"Model returned invalid text for {operation}")
+    text = value.strip()
+    if not text:
+        raise ValueError("Model returned empty text")
+    if len(text) > 20_000:
+        raise ValueError(f"Model output exceeds 20,000 characters for {operation}")
+    return text
+
+
+def validate_magentic_plan(value: object) -> str:
+    """Validate the minimum structure for a Magentic manager plan."""
+    text = validate_model_text(value, "Magentic plan")
+    if "PLAN:" not in text.upper():
+        raise ValueError("Magentic plan must contain PLAN:")
+    upper_text = text.upper()
+    if not all(f"STEP {step}" in upper_text for step in range(1, 4)):
+        raise ValueError("Magentic plan must contain Step 1, Step 2, and Step 3")
+    return text
 
 
 def model_agent_options(config: WorkflowConfig) -> dict[str, int]:
@@ -159,6 +213,8 @@ __all__ = [
     "WorkflowConfig",
     "bounded_model_call",
     "model_agent_options",
+    "validate_magentic_plan",
+    "validate_model_text",
     "reply_approved",
     "reply_text",
 ]

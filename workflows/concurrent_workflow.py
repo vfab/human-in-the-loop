@@ -31,7 +31,13 @@ from agent_framework_orchestrations import AgentRequestInfoResponse, ConcurrentB
 from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 
-from . import WorkflowConfig, bounded_model_call, model_agent_options, reply_approved
+from . import (
+    WorkflowConfig,
+    bounded_model_call,
+    model_agent_options,
+    reply_approved,
+    validate_model_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +130,8 @@ async def aggregate_with_synthesis(
         "concurrent-synthesis",
         lambda: chat_client.get_response([system_msg, user_msg]),
     )
-    return response.messages[-1].text if response.messages else ""
+    text = response.messages[-1].text if response.messages else ""
+    return validate_model_text(text, "concurrent synthesis")
 
 
 async def run_concurrent_workflow(

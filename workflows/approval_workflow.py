@@ -27,7 +27,13 @@ from agent_framework_openai import OpenAIChatCompletionClient
 from azure.identity import AzureCliCredential
 from agent_framework import WorkflowEvent
 
-from . import WorkflowConfig, bounded_model_call, model_agent_options, reply_approved
+from . import (
+    WorkflowConfig,
+    bounded_model_call,
+    model_agent_options,
+    reply_approved,
+    validate_model_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -283,7 +289,7 @@ async def run_approval_workflow(
                     "approval-email-draft",
                     lambda: email_agent.run(message),
                 )
-                draft_body = response.text
+                draft_body = validate_model_text(response.text, "approval email draft")
                 
                 yield WorkflowEvent(
                     type="agent_message",
