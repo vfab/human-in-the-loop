@@ -127,6 +127,19 @@ Live smoke baselines are appended as JSONL records to
 counts, elapsed time, commit, source, outcome, and SMTP state only. JUnit XML
 is transient and is not retained in the baseline record.
 
+The live smoke recorder compares each run with up to five prior records from
+the same source (`local` or `ci`). It reports duration and failure-rate
+regression trends and fails the smoke gate when duration exceeds the prior
+passed-run median by more than 20 percent or the failure rate increases by more
+than 10 percentage points. Thresholds can be changed with
+`--max-duration-increase-percent`,
+`--max-failure-rate-increase-percent`, and `--trend-history-limit`.
+
+GitHub Actions also provides a weekly live smoke schedule at 06:00 UTC on
+Sunday. It requires the Azure OpenAI secrets and can be started manually.
+The workflow never sends SMTP email and retains only the privacy-safe CI trend
+history in a GitHub Actions cache and upload artifact.
+
 The test suite requires `pytest` and `pytest-asyncio`, which are not included in
 the runtime dependencies in `requirements.txt`. Install them in the virtual
 environment if needed.

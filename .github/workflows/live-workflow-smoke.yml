@@ -2,9 +2,15 @@ name: Live Workflow Smoke
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 0"
 
 permissions:
   contents: read
+
+concurrency:
+  group: live-workflow-smoke
+  cancel-in-progress: false
 
 jobs:
   live-smoke:
@@ -31,6 +37,21 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install pytest pytest-asyncio
 
+      - name: Restore CI live-smoke trend history
+        uses: actions/cache@v4
+        with:
+          path: test-artifacts/live-workflow-ci-cache.jsonl
+          key: live-workflow-ci-baseline-${{ github.run_id }}
+          restore-keys: live-workflow-ci-baseline-
+
+      - name: Seed CI live-smoke trend history
+        shell: bash
+        run: |
+          if [ ! -f test-artifacts/live-workflow-ci-cache.jsonl ]; then
+            cp test-artifacts/live-workflow-baseline.jsonl \
+              test-artifacts/live-workflow-ci-cache.jsonl
+          fi
+
       - name: Run live workflow smoke tests
         shell: bash
         run: |
@@ -43,7 +64,7 @@ jobs:
           set -e
           python scripts/record_live_smoke_result.py \
             --junit test-artifacts/live-workflow-ci.xml \
-            --baseline test-artifacts/live-workflow-baseline.jsonl \
+            --baseline test-artifacts/live-workflow-ci-cache.jsonl \
             --source ci \
             --exit-code "$exit_code"
           exit "$exit_code"
@@ -54,5 +75,5 @@ jobs:
         with:
           name: live-workflow-evidence
           path: |
-            test-artifacts/live-workflow-baseline.jsonl
+            test-artifacts/live-workflow-ci-cache.jsonl
           if-no-files-found: warn
