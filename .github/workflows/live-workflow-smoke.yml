@@ -48,8 +48,8 @@ jobs:
         shell: bash
         run: |
           if [ ! -f test-artifacts/live-workflow-ci-cache.jsonl ]; then
-            cp test-artifacts/live-workflow-baseline.jsonl \
-              test-artifacts/live-workflow-ci-cache.jsonl
+            mkdir -p test-artifacts
+            : > test-artifacts/live-workflow-ci-cache.jsonl
           fi
 
       - name: Run live workflow smoke tests

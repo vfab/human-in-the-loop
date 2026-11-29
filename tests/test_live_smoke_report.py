@@ -137,4 +137,6 @@ def test_live_smoke_workflow_has_weekly_schedule_and_persistent_trends() -> None
     assert 'cron: "0 6 * * 0"' in workflow
     assert 'live-workflow-ci-cache.jsonl' in workflow
     assert 'actions/cache@v4' in workflow
+    assert ': > test-artifacts/live-workflow-ci-cache.jsonl' in workflow
+    assert 'cp test-artifacts/live-workflow-baseline.jsonl' not in workflow
     assert 'SMTP_' not in workflow
